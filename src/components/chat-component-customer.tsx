@@ -100,6 +100,7 @@ export default function ChatComponent({ onBackButtonClick }: ComponentProps) {
       setAuthToken(parsed.token ?? "")
       currentUserIdRef.current = parsed?.userData?.id ?? parsed?.id ?? ""
       // initial list fetch
+      console.log("useEffect: calling updateList")
       void updateList()
     } catch (err) {
       console.error("ChatComponent: Failed to parse user_data! Error:", err)
@@ -129,9 +130,11 @@ export default function ChatComponent({ onBackButtonClick }: ComponentProps) {
   // ---------- API & queue functions ----------
   async function updateList() {
     try {
+      console.log("updateList: fetching from", HTTP_API_URL + "/api/freeagentlist")
       const response = await fetch(`${HTTP_API_URL}/api/freeagentlist`)
       if (!response.ok) throw new Error(`HTTP error! Status: ${response.status}`)
       const dataResp = await response.json()
+      console.log("updateList: response agents:", dataResp.agents)
       setFreeAgentsList(dataResp.agents as string[])
     } catch (error) {
       console.error("Failed to fetch agent list:", error)
@@ -139,7 +142,6 @@ export default function ChatComponent({ onBackButtonClick }: ComponentProps) {
   }
 
   async function createChatThread(): Promise<string | undefined> {
-    if (freeAgentsList.length === 0) return
     try {
       const parsed = getStoredUser()
       if (!parsed?.token || !parsed?.userData) {
@@ -148,19 +150,15 @@ export default function ChatComponent({ onBackButtonClick }: ComponentProps) {
       }
       const auth = parsed.token
       const userId = parsed.userData.id
-      const randomIndex = Math.floor(Math.random() * freeAgentsList.length)
-      const pickedAgent = freeAgentsList[randomIndex] as string
-      setFreeAgentId(pickedAgent)
-      freeAgentIdRef.current = pickedAgent
+      console.log("creating chat thread for user:", userId)
 
-      const payload = { receiverId: pickedAgent }
       const response = await fetch(`${HTTP_API_URL}/api/createChat/${userId}`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${auth}`,
         },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({}),
       })
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}))
@@ -187,9 +185,9 @@ export default function ChatComponent({ onBackButtonClick }: ComponentProps) {
         customerId: userId,
         role: "customer",
         threadId: currentThreadIdRef.current,
-        assignedAgent: freeAgentIdRef.current,
         name: userData.userData.name
       }
+      console.log('[Flow] addUserToQueue payload:', JSON.stringify(payload))
       const res = await fetch(`${HTTP_API_URL}/api/joinqueue`, {
         method: "POST",
         headers: {
@@ -198,6 +196,9 @@ export default function ChatComponent({ onBackButtonClick }: ComponentProps) {
         },
         body: JSON.stringify(payload),
       })
+      console.log('[Flow] joinqueue response status:', res.status)
+      const resBody = await res.clone().text()
+      console.log('[Flow] joinqueue response body:', resBody)
       if (!res.ok) {
         const errorData = await res.json().catch(() => ({}))
         throw new Error(errorData.details || `Server error: ${res.status}`)
@@ -220,7 +221,11 @@ export default function ChatComponent({ onBackButtonClick }: ComponentProps) {
       const agentId = freeAgentIdRef.current
       if (!agentId) return
 
-      const res = await fetch(`${HTTP_API_URL}/api/agent/${agentId}/${auth}`)
+      const res = await fetch(`${HTTP_API_URL}/api/agent/${agentId}`, {
+        headers: {
+          "Authorization": `Bearer ${auth}`
+        }
+      })
       if (!res.ok) throw new Error("Something went wrong fetching agent details")
       const rawAgentData = await res.json()
       const parsedAgentData: data.User = {
@@ -260,7 +265,6 @@ export default function ChatComponent({ onBackButtonClick }: ComponentProps) {
       socketRef.current = new WebSocket(wsUrl)
 
       socketRef.current.addEventListener("open", () => {
-        console.log("WebSocket connected (customer). Waiting for agent.")
         sendMessage(msg)
         setWSConnection(true)
       })
@@ -301,6 +305,12 @@ export default function ChatComponent({ onBackButtonClick }: ComponentProps) {
           // alert("Resolve chat") 
         }
 
+        if (parsedMsg.type === "user_joined") {
+          void getAgentDetails()
+          setSupportAssistant("chat-agent")
+          setStage("agent-chat")
+        }
+
         if (parsedMsg.type === "message") {
           // ignore echo from current user
           const currentUserId = currentUserIdRef.current
@@ -329,7 +339,6 @@ export default function ChatComponent({ onBackButtonClick }: ComponentProps) {
       })
 
       socketRef.current.addEventListener("close", () => {
-        console.log("WebSocket closed")
         setWSConnection(false)
       })
 
@@ -375,6 +384,7 @@ export default function ChatComponent({ onBackButtonClick }: ComponentProps) {
 
   // ---------- Handlers ----------
   const handleNavButtonsClick = () => {
+    console.log('[Flow] Get Started clicked')
     setStage("faq-search")
     setMessages(prev => [
       ...prev,
@@ -420,6 +430,7 @@ export default function ChatComponent({ onBackButtonClick }: ComponentProps) {
   }
 
   const handleGetMoreHelp = async () => {
+    console.log('[Flow] Get More Help clicked')
     setStage("issue-detail")
     setMessages(prev => [
       ...prev,
@@ -444,16 +455,29 @@ export default function ChatComponent({ onBackButtonClick }: ComponentProps) {
   }
 
   const handleSendToAgent = async () => {
+    console.log('[Flow] Send to Agent clicked, wsConnection:', wsConnection, 'threadId:', currentThreadIdRef.current)
     if (!wsConnection) {
-      // ensure thread exists and user is queued
+      // ensure thread exists
+      if (!currentThreadIdRef.current) {
+        try {
+          const thread = (await createChatThread()) ?? "";
+          if (thread.length === 0) {
+            toast.error("Failed to create chat thread");
+            return;
+          }
+          currentThreadIdRef.current = thread;
+        } catch (err) {
+          console.error("Failed to create chat thread:", err);
+          toast.error("Failed to create chat thread");
+          return;
+        }
+      }
       try {
         await addUserToQueue()
       } catch (err) {
         console.error("Failed to add user to queue:", err)
       }
       await connectWebSockets(issueDescriptionRef.current)
-      console.log("WebSocket connect attempted")
-      console.log("Issue description ref: ", issueDescriptionRef.current)
     }
     // optimistic UI for user message
     setMessages(prev => [
@@ -464,10 +488,10 @@ export default function ChatComponent({ onBackButtonClick }: ComponentProps) {
         sentAt: formatShortTime(new Date()),
       },
     ])
-    sendMessage(issueDescriptionRef.current)
   }
 
   const handleSubmitIssue = (e: FormEvent) => {
+    console.log('[Flow] handleSubmitIssue (form onSubmit) triggered')
     e.preventDefault()
     if (!issueDescription.trim()) return
     setMessages(prev => [
@@ -501,7 +525,6 @@ export default function ChatComponent({ onBackButtonClick }: ComponentProps) {
       },
     ])
     sendMessage(payloadMessage)
-    console.log("Message to send from sendMessage function: ", payloadMessage)
     setMessage("")
   }
 
@@ -633,7 +656,7 @@ export default function ChatComponent({ onBackButtonClick }: ComponentProps) {
 
     if (stage === "faq-search") {
       return (
-        <div className="w-full flex gap-2 p-2 bg-white border-t">
+        <div className="w-full flex gap-2 p-2 bg-background border-t">
           <Input
             placeholder="Search help articles..."
             value={searchQuery}
@@ -649,7 +672,7 @@ export default function ChatComponent({ onBackButtonClick }: ComponentProps) {
 
     if (stage === "faq-results") {
       return (
-        <div className="w-full flex gap-2 p-2 bg-white border-t">
+        <div className="w-full flex gap-2 p-2 bg-background border-t">
           <Button className="flex-1" variant="default" onClick={handleThatHelped}>
             That Helped ✓
           </Button>
@@ -662,7 +685,7 @@ export default function ChatComponent({ onBackButtonClick }: ComponentProps) {
 
     if (stage === "issue-detail") {
       return (
-        <form onSubmit={handleSubmitIssue} className="w-full flex flex-col gap-2 p-2 bg-white border-t">
+        <form onSubmit={handleSubmitIssue} className="w-full flex flex-col gap-2 p-2 bg-background border-t">
           <textarea
             placeholder="Describe your issue..."
             value={issueDescription}
@@ -680,7 +703,7 @@ export default function ChatComponent({ onBackButtonClick }: ComponentProps) {
 
     if (stage === "agent-chat") {
       return (
-        <form onSubmit={handleSubmit} className="flex flex-row gap-2 p-2 bg-white border-t">
+        <form onSubmit={handleSubmit} className="flex flex-row gap-2 p-2 bg-background border-t">
           <InputFile />
           <Input
             value={message}

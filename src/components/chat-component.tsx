@@ -30,6 +30,7 @@ const ChatComponent = () => {
   /// :::::::::::::::::::: Refs ::::::::::::::::::::::
   const socketRef = useRef<WebSocket | null>(null);
   const scrollBottomRef = useRef<HTMLDivElement>(null)
+  const userIdRef = useRef<string>("");
   
   /// Zustand
   const connectWsSignal = useTriggerStore((state) => state.connectWsSignal);
@@ -72,9 +73,11 @@ const ChatComponent = () => {
   
   function connectWebSocket() {
         if (socketRef.current) socketRef.current.close();
-        if (!userData.token || !currentThreadIdZus) return;
+        const stored = JSON.parse(localStorage.getItem("user_data") ?? "{}");
+        const token = stored.token ?? userData.token;
+        if (!token || !currentThreadIdZus) return;
 
-        socketRef.current = new WebSocket(`ws://localhost:8787/api/chat/${currentThreadIdZus}/ws?token=${userData.token}`)
+        socketRef.current = new WebSocket(`ws://localhost:8787/api/chat/${currentThreadIdZus}/ws?token=${token}`)
         
         socketRef.current.addEventListener('open', () => {
           setStatus(true);
@@ -97,7 +100,7 @@ const ChatComponent = () => {
           } 
 
           if (parsed.type === 'message') {
-            if (parsed.sender_id === userData.userData.id) return;
+            if (parsed.sender_id === userIdRef.current) return;
 
             const incomingMsg: data.Message = {
               message: parsed.content,
@@ -111,12 +114,23 @@ const ChatComponent = () => {
 
   async function loadUserData(): Promise<boolean> {
     const raw = localStorage.getItem("user_data") ?? "";
-    if (!raw || raw.length < 0) return false;
+    console.log('[ChatComponent] loadUserData raw:', raw);
+    if (!raw) return false;
     const parsed = JSON.parse(raw);
+    console.log('[ChatComponent] loadUserData parsed:', parsed);
     if (parsed) {
       setUserData(parsed);
       setUserDataSet(true)
       setAuthToken(parsed.token as string);
+      userIdRef.current = parsed.userData.id;
+      fetch(`${HTTP_API_URL}/api/joinlist`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${parsed.token}`,
+        },
+        body: JSON.stringify({ agentId: parsed.userData.id, role: "agent" }),
+      }).catch(() => {});
       return true;
     } 
     return false;
@@ -125,7 +139,14 @@ const ChatComponent = () => {
   async function loadChatHistory(threadId: string): Promise<boolean> {
     if (!threadId) return false;
     try {
-      const res = await fetch(`${HTTP_API_URL}/api/chatData/${threadId}/${authToken}`);
+      const raw = localStorage.getItem("user_data") ?? "";
+      const parsed = JSON.parse(raw);
+      const token = parsed?.token ?? authToken;
+      const res = await fetch(`${HTTP_API_URL}/api/chatData/${threadId}`, {
+        headers: {
+          "Authorization": `Bearer ${token}`
+        }
+      });
       if (!res.ok) throw new Error("Failed to fetch history");
       const rawThreadHistory: data.API_CHAT_DATA = await res.json() ?? []
       if (!rawThreadHistory?.messages) return false;
@@ -146,7 +167,7 @@ const ChatComponent = () => {
     if (socketRef.current && socketRef.current.readyState === WebSocket.OPEN && userData?.userData && currentCustomerIdZus) {
       const payload = JSON.stringify({
         content: msgContent,
-        senderId: userData.userData.id,     
+        senderId: userIdRef.current,     
         receiverId: currentCustomerIdZus 
       })
       socketRef.current.send(payload);
@@ -161,7 +182,6 @@ const ChatComponent = () => {
         type: "RESOLVE_CHAT",
         threadId: currentThreadIdZus,     
       })
-      alert("Sending Payload: " + payload);
       socketRef.current.send(payload);
     } else {
       console.error("WebSocket not ready");
@@ -179,7 +199,7 @@ const ChatComponent = () => {
     if (message.trim() === "") return
     const newMessage: data.Message = {
       message,
-      senderId: userData.userData.id,
+      senderId: userIdRef.current,
       sentAt: formatShortTime(new Date()),
     }
     await sendMessage(message); 
@@ -193,23 +213,23 @@ const ChatComponent = () => {
 
   const chatArea =  (
     <ScrollArea 
-        className="grow rounded-xl *:data-radix-scroll-area-viewport:h-full [&>[data-radix-scroll-area-viewport]>div]:h-full **:data-radix-scroll-area-scrollbar:hidden!"
-        style={{ height: '50%' }}
+        className="grow"
+        style={{ height: "50%", overflowY: "auto" }}
     >
-        <ChatList className="space-y-5 bg-gray-100 flex-1 h-full">
+        <ChatList className="space-y-5 p-4">
           <ChatBadge />
           {messagesState.map((msg: data.Message, index: number) => {
-            const sender: data.Agent | undefined = data.participants.find((u: data.User) => u.id === msg.senderId)
-            const isSent: boolean = msg.senderId === userData.userData.id;
+            const sender: data.User | undefined = data.participants.find((u: data.User) => u.id === msg.senderId)
+            const isSent: boolean = msg.senderId === userIdRef.current;
             
             return (
               <ChatBubble key={index} variant={isSent ? "sent" : "received"}>
                 <ChatBubbleAvatar>
                   <ChatBubbleAvatarImage src={sender?.img} alt={sender?.username} />
                 </ChatBubbleAvatar>
-                <ChatBubbleMessage className="flex flex-col gap-1">
+                <ChatBubbleMessage className="border">
                   <p className="text-[14px]">{msg.message}</p>
-                  <div className="w-full text-xs group-data-[variant='sent']/chat-bubble:text-end">{msg.sentAt}</div>
+                  <div className="w-full text-xs mt-2">{msg.sentAt}</div>
                 </ChatBubbleMessage>
               </ChatBubble>
             )
@@ -224,7 +244,7 @@ const ChatComponent = () => {
   return (
     <div className="w-full h-[85vh] flex flex-col">
       {status ? chatArea : inactiveChat}
-      <form onSubmit={handleSubmit} className="flex relative bottom-0 left-0 right-0 place-items-center gap-2 pt-2 bg-white">
+      <form onSubmit={handleSubmit} className="flex relative bottom-0 left-0 right-0 place-items-center gap-2 pt-2 bg-background">
         <InputFile />
         <Input
           value={message}

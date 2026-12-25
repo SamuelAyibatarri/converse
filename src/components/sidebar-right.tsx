@@ -13,7 +13,7 @@ export function SidebarRight({
   return (
     <Sidebar
       collapsible="none"
-      className="sticky top-0 hidden h-svh lg:flex bg-white"
+      className="sticky top-0 hidden h-svh lg:flex bg-sidebar"
       {...props}
     >
       <SidebarContent className="mt-4 mr-2 flex scroll-m-0 pl-2 pr-2" style={{

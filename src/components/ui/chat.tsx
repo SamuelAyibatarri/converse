@@ -90,7 +90,7 @@ const ChatBubbleMessage = React.forwardRef<HTMLDivElement, ChatBubbleMessageProp
         className={cn(
           "rounded-lg px-4 py-3",
           'group-data-[variant="sent"]/chat-bubble:bg-black group-data-[variant="sent"]/chat-bubble:text-primary-foreground',
-          'group-data-[variant="received"]/chat-bubble:bg-white',
+          'group-data-[variant="received"]/chat-bubble:bg-card',
           className,
         )}
         {...props}
@@ -115,7 +115,7 @@ function ChatBadge() {
   return (
     <div className="flex flex-col items-center gap-2 justify-center">
         <Badge
-          className="h-5 min-w-5 rounded-2xl px-1 tabular-nums bg-white p-4"
+          className="h-5 min-w-5 rounded-2xl px-1 tabular-nums bg-background p-4"
           variant="outline">
           Today
         </Badge>

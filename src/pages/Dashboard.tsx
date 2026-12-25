@@ -53,9 +53,9 @@ export default function Dashboard() {
               <p>{pageTitle}</p>
             </div>
           </header>
-          <div style={{ display: pageState === "chat-page" ? "block" : "none"}}><ChatComponent /></div>
-          <div style={{ display: pageState === "chat-history-page" ? "block" : "none"}}><ChatHistorySection /></div>
-          <div style={{ display: pageState === "queue-page" ? "block" : "none"}}><QueueSection /></div>
+          {pageState === "chat-page" && <ChatComponent />}
+          {pageState === "chat-history-page" && <ChatHistorySection />}
+          {pageState === "queue-page" && <QueueSection />}
         </SidebarInset>
       <SidebarRight />
     </SidebarProvider>

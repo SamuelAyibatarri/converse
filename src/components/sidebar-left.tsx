@@ -8,7 +8,8 @@ import {
   Bot,
   LifeBuoy,
   Send,
-  History
+  History,
+  Moon
 } from "lucide-react"
 
 
@@ -28,15 +29,20 @@ import {
 import { Separator } from "@/components/ui/separator"
 import { Button } from "./ui/button"
 import { useNavigate } from "react-router-dom"
-// import { ModeToggle } from "./mode-toggle"
+import { DarkModeSwitch } from "./dark-mode-switch"
 
 
 interface SidebarLeftProps extends React.ComponentProps<typeof Sidebar> {
   onUpdatePageState: (arg: "chat-page" | "chat-history-page" | "queue-page") => void;
 }
 
-const data = {
-  navSecondary: [
+export function SidebarLeft({
+  onUpdatePageState,
+  ...props
+}: SidebarLeftProps) {
+  const navigate = useNavigate();
+
+  const navSecondary = [
     {
       title: "Support",
       url: "#",
@@ -47,14 +53,13 @@ const data = {
       url: "#",
       icon: Send,
     },
+    {
+      title: "Dark Mode",
+      url: "#",
+      icon: Moon,
+      badge: <DarkModeSwitch />,
+    },
   ]
-}
-
-export function SidebarLeft({
-  onUpdatePageState,
-  ...props
-}: SidebarLeftProps) {
-  const navigate = useNavigate();
   const [userData, setUserData] = React.useState<{name: string; email: string; id: string; avatar: string;}>(
     {
       name: "random",
@@ -123,8 +128,7 @@ export function SidebarLeft({
         <Button variant={"ghost"} className="justify-start mt-1" onClick={() => {handlePageClick("queue-page")}}><Bot /> Queue</Button>
         <Button variant={"ghost"} className="justify-start" onClick={() => {handlePageClick("chat-page")}}><Inbox /> Active Chats</Button>
         <Button variant={"ghost"} className="justify-start" onClick={() => {handlePageClick("chat-history-page")}}><History /> History</Button>
-        {/* <ModeToggle /> */}
-        <NavSecondary items={data.navSecondary} className="mt-auto" />
+        <NavSecondary items={navSecondary} className="mt-auto" />
       </SidebarContent>
       <SidebarFooter>
         <NavUser user={userData} />

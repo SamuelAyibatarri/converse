@@ -78,11 +78,6 @@ export function SignUp_Login_Form({
       }
     }
   };
-  
-  useEffect(() => {
-    if (isPasswordValid === true)  console.log("Password is now valid!");
-    return;
-  }, [isPasswordValid])
 
   function setLoginPage(): void {
     setPageState("login");

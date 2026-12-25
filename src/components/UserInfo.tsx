@@ -45,7 +45,11 @@ const UserInfo = () => {
             const customerId = currentCustomerIdZus;
             if (!customerId) return
       
-            const res = await fetch(`${HTTP_API_URL}/api/customer/${customerId}/${auth}`)
+            const res = await fetch(`${HTTP_API_URL}/api/customer/${customerId}`, {
+              headers: {
+                "Authorization": `Bearer ${auth}`
+              }
+            })
             if (!res.ok) throw new Error("Something went wrong fetching agent details")
             const rawCustomerData = await res.json()
             const parsedCustomerData: data.User = {

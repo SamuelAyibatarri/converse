@@ -9,6 +9,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton"; 
+import { HTTP_API_URL } from "@/lib/data";
 import { 
   Avatar, 
   AvatarFallback 
@@ -200,7 +201,11 @@ export default function ChatHistorySection() {
         setLoading(true);
         
         // 1. Fetch the list of Thread IDs
-        const historyRes = await fetch(`http://localhost:8787/api/history/${userId}/${token}`);
+        const historyRes = await fetch(`${HTTP_API_URL}/api/history/${userId}`, {
+          headers: {
+            "Authorization": `Bearer ${token}`
+          }
+        });
         if (!historyRes.ok) throw new Error('Failed to fetch history list');
         
         const historyJson = await historyRes.json();
@@ -211,7 +216,11 @@ export default function ChatHistorySection() {
           // 2. Fetch details for EVERY thread in parallel (Client-side Join)
           const detailPromises = threads.map(async (row) => {
             try {
-              const chatRes = await fetch(`http://localhost:8787/api/chatData/${row.thread_id}/${token}`);
+              const chatRes = await fetch(`${HTTP_API_URL}/api/chatData/${row.thread_id}`, {
+                headers: {
+                  "Authorization": `Bearer ${token}`
+                }
+              });
               
               if (!chatRes.ok) return null; // Skip failed fetches
               
@@ -272,7 +281,7 @@ export default function ChatHistorySection() {
   }, [userId, token]);
 
   const handleConversationClick = (id: string) => {
-    console.log('Opening conversation:', id);
+    // TODO: navigate to conversation
   };
 
   const filteredConversations = conversations.filter(

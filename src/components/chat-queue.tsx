@@ -1,6 +1,6 @@
 import { ScrollArea } from "./ui/scroll-area"
 import { useEffect, useState } from 'react';
-import { useTriggerStore, UseAgentChatState } from '@/lib/zus';
+import { useTriggerStore, UseAgentChatState, UseAgentDashboardState } from '@/lib/zus';
 import { HTTP_API_URL } from "@/lib/data";
 import * as data from "@/components/data"
 import { Button } from "@/components/ui/button";
@@ -11,31 +11,13 @@ interface QueueItemData {
   name: string;
   profilePicUrl: string;
   waitTime: string;
-  waitLevel: 'low' | 'medium' | 'high'; // Use levels instead of hardcoded colors
+  waitTimestamp: number;
+  waitLevel: 'low' | 'medium' | 'high';
   messagePreview: string;
   threadId: string;
 }
 
 // --- CHILD COMPONENTS ---
-
-interface QueueHeaderProps {
-  queueCount: number;
-}
-
-function QueueHeader({ queueCount }: QueueHeaderProps) {
-  return (
-    <div className="flex flex-wrap justify-between items-center gap-4 mb-3">
-      <h1 className="text-xl font-semibold tracking-tight text-gray-900 dark:text-white">
-        Queue ({queueCount})
-      </h1>
-      <button className="flex h-10 shrink-0 items-center justify-center gap-x-2 rounded-lg bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 pl-4 pr-2 hover:bg-gray-50 dark:hover:bg-gray-700">
-        <p className="text-sm font-medium text-gray-700 dark:text-gray-300">
-          Sort by: Oldest First
-        </p>
-      </button>
-    </div>
-  );
-}
 
 interface QueueItemProps {
   item: QueueItemData;
@@ -57,7 +39,7 @@ function QueueItem({ item, onAccept, threadId }: QueueItemProps) {
   }
 
   return (
-    <div className="flex flex-col lg:h-19 sm:flex-row gap-4 bg-white dark:bg-gray-900/50 pl-3 pr-3 pt-2 pb-2 justify-between items-center rounded-xl border border-gray-200 dark:border-gray-800 mb-2">
+    <div className="flex flex-col lg:h-19 sm:flex-row gap-4 bg-background pl-3 pr-3 pt-2 pb-2 justify-between items-center rounded-xl border border-border mb-2">
       <div className="flex items-center gap-4 w-full">
         <div
           className="bg-center bg-no-repeat aspect-square bg-cover rounded-full h-10 w-10"
@@ -95,15 +77,30 @@ function QueueItem({ item, onAccept, threadId }: QueueItemProps) {
 
 export default function QueueSection() {
   const [queueData, setQueueData] = useState<data.QueueItem[]>([]);
-  const [queueItems, setQueueItems] = useState<QueueItemData[]>([]); /// It used mockQueueData as the default before
-  const [userData, setUserData] = useState<data.APIResponseUserData>(data.defaultAPIResponseUserData);
-  // const [userDataSet, setUserDataSet] = useState<boolean>(false)
-  // const [authToken, setAuthToken] = useState<string>("")
+  const [queueItems, setQueueItems] = useState<QueueItemData[]>([]);
+  const [_userData, setUserData] = useState<data.APIResponseUserData>(data.defaultAPIResponseUserData);
+  const [sortOrder, setSortOrder] = useState<'oldest' | 'newest'>('oldest');
 
-    /// -> Just load the data first
+  /// Load user data from localStorage
+  async function loadUserData(): Promise<boolean> {
+    const raw = localStorage.getItem("user_data") ?? "";
+    if (!raw) return false;
+    const parsed = JSON.parse(raw);
+    if (parsed) {
+      setUserData(parsed);
+      return true;
+    }
+    return false;
+  }
+
   useEffect(() => {
-  loadUserData();
-}, [])
+    async function init() {
+      const loaded = await loadUserData();
+      if (!loaded) return;
+      await fetchQueue();
+    }
+    init();
+  }, []);
 
   useEffect(() => {
     function formatSince(epochSeconds: number): string {
@@ -122,9 +119,10 @@ export default function QueueSection() {
     const data = queueData.map((x) => {
       const d: QueueItemData =   {
           id: x.customer_id,
-          name: x.customer_name,/// I'll use this generic name for now
+          name: x.customer_name,
           profilePicUrl: 'https://lh3.googleusercontent.com/aida-public/AB6AXuBbWuFpe2LETiEuICL1-NbOlxcaN1n4VnkDPbdalR6WsOlUc7sjbnLsFWs8lBJardxmmyCgv8NS7UHyMz6iQGSNo4YiT_SGCd4t3NI9j46MV6JN7thedQBXbLV64-1y9z7A9ZlQsOWoNW9ZphKRPniQUX90xwYccps7ZRvuNM0cTjGHpNaePygHD18hA9veUwqlgY_-bAvTaz7EcdUH2TeA9qgVdCIJD7vcVERAZTv5zNuBT9YXSC_MEXXaJbI7OHRhXuf2tYWa3pI0',
           waitTime: formatSince(x.wait_time),
+          waitTimestamp: x.wait_time,
           waitLevel: 'high',
           messagePreview: "Hi, I'm having trouble with my recent order...",
           threadId: x.thread_id,
@@ -135,69 +133,93 @@ export default function QueueSection() {
     setQueueItems(data);
   }, [queueData])
 
-useEffect(() => {
-  if (!userData) {
-    loadUserData();
+  async function fetchQueue() {
+    const raw = localStorage.getItem("user_data") ?? "";
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    if (!parsed || !parsed.userData || !parsed.token) return;
+
+    const fetchData = async () => {
+      try {
+        const url = `${HTTP_API_URL}/api/getagentspecificqueue/${parsed.userData.id}`;
+        console.log('[Queue] fetching from:', url)
+        const response = await fetch(url, {
+          headers: {
+            "Authorization": `Bearer ${parsed.token}`
+          }
+        });
+        console.log('[Queue] response status:', response.status)
+        if (!response.ok) return;
+        const responseParsed = await response.json() as data.QueueResponse;
+        console.log('[Queue] responseParsed:', JSON.stringify(responseParsed))
+        setQueueData(responseParsed.queueData);
+      } catch (error) {
+        console.error('Error fetching data:', error);
+      }
+    };
+
+    await fetchData();
+
+    const intervalId = setInterval(fetchData, 60000);
+
+    return () => clearInterval(intervalId);
   }
-}, [userData]); 
 
-
-useEffect(() => {
-  if (!userData || !userData.userData) return;
-
-  const fetchData = async () => {
-    try {
-      const url = `${HTTP_API_URL}/api/getagentspecificqueue/${userData.userData.id}/${userData.token}`;
-      
-      const response = await fetch(url);
-      const responseParsed = await response.json() as data.QueueResponse;
-      setQueueData(responseParsed.queueData);
-    } catch (error) {
-      console.error('Error fetching data:', error);
-    }
-  };
-
-  fetchData();
-
-  const intervalId = setInterval(fetchData, 60000);
-
-  return () => clearInterval(intervalId);
-  
-},[userData]);
-
-  /// ::::::::::::; Zustand :::::::::::::::;
+  /// Zustand
   const triggerConnectWs = useTriggerStore((state) => state.triggerConnectWs);
   const updateCurrentThreadIdAndCustomerIdInGlobalState = UseAgentChatState((state) => state.update)
   const currentThreadIdZus = UseAgentChatState((state) => state.currentThreadId);
 
-  /// Load user data
-  async function loadUserData(): Promise<boolean> {
-    const raw = localStorage.getItem("user_data") ?? "";
-    if (!raw || raw.length < 0) throw new Error("Invalid User Data")
-    const parsed = JSON.parse(raw);
-    if (parsed) {
-      setUserData(parsed);
-      // setUserDataSet(true)
-      // setAuthToken(parsed.token as string);
-      return true;
-    } 
-    return false;
-  }
+  const handleAcceptChat = async (_itemId: string, customerId: string, threadId: string) => {
+    try {
+      const raw = localStorage.getItem("user_data") ?? "";
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (!parsed || !parsed.token) return;
 
-  const handleAcceptChat = (itemId: string, customerId: string, threadId: string) => {
-    triggerConnectWs(); /// -> Connect WebSocket in the chat component
-    // setQueueItems((prevItems) => prevItems.filter((item) => item.id !== itemId));
-    updateCurrentThreadIdAndCustomerId(customerId, threadId);
+      const res = await fetch(`${HTTP_API_URL}/api/acceptqueue`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${parsed.token}`,
+        },
+        body: JSON.stringify({ customerId, threadId }),
+      });
+      if (!res.ok) {
+        console.error("Failed to accept queue item:", await res.text());
+        return;
+      }
+      triggerConnectWs();
+      updateCurrentThreadIdAndCustomerId(customerId, threadId);
+      UseAgentDashboardState.getState().updateState("chat-page");
+    } catch (error) {
+      console.error("Failed to accept queue item:", error);
+    }
   };
 
   async function updateCurrentThreadIdAndCustomerId(customerId: string, threadId: string) {
       updateCurrentThreadIdAndCustomerIdInGlobalState(customerId, threadId);
   }
 
+  const sortedItems = [...queueItems].sort((a, b) =>
+    sortOrder === 'oldest' ? a.waitTimestamp - b.waitTimestamp : b.waitTimestamp - a.waitTimestamp
+  );
+
   return (
     <div className="p-0">
-      {/* PageHeading */}
-      <QueueHeader queueCount={queueItems.length} />
+      <div className="flex flex-wrap justify-between items-center gap-4 mb-3">
+        <h1 className="text-xl font-semibold tracking-tight text-gray-900 dark:text-white">
+          Queue ({queueItems.length})
+        </h1>
+        <button
+          onClick={() => setSortOrder(prev => prev === 'oldest' ? 'newest' : 'oldest')}
+          className="flex h-10 shrink-0 items-center justify-center gap-x-2 rounded-lg bg-background border border-border pl-4 pr-2 hover:bg-accent transition-colors cursor-pointer"
+        >
+          <p className="text-sm font-medium text-gray-700 dark:text-gray-300">
+            Sort by: {sortOrder === 'oldest' ? 'Oldest First' : 'Newest First'}
+          </p>
+        </button>
+      </div>
 
       {/* Chat Queue List */}
       <div className="flex flex-col h-[76vh]">
@@ -206,8 +228,8 @@ useEffect(() => {
             height: '50%',
             overflowY: 'auto'
           }}>
-        {queueItems.length > 0 ? (
-          queueItems.map((item) => (
+        {sortedItems.length > 0 ? (
+          sortedItems.map((item) => (
             <QueueItem
               key={item.id}
               item={item}

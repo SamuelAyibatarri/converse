@@ -1,19 +1,14 @@
 import * as Interfaces from '@/Interfaces'
 import type { APIResponseUserData } from './components/data';
 import { UseUserDataState } from './lib/zus';
+import { HTTP_API_URL } from '@/lib/data';
 
-const LOGIN_API_ENDPOINT = 'http://localhost:8787/api/auth/login';
-const SIGNUP_API_ENDPOINT = 'http://localhost:8787/api/auth/signup';
+const LOGIN_API_ENDPOINT = `${HTTP_API_URL}/api/auth/login`;
+const SIGNUP_API_ENDPOINT = `${HTTP_API_URL}/api/auth/signup`;
 
 
 export async function login(formData: Interfaces.LAI) {
-    console.log(formData) /// -> For debugging
     try {
-        const passwordHash = formData.hashedPassword; 
-        formData.hashedPassword = passwordHash;
-        
-        console.log("This is the form data to login: ", formData);
-        
         const response = await fetch(LOGIN_API_ENDPOINT, {
             method: 'POST',
             headers: {
@@ -28,6 +23,8 @@ export async function login(formData: Interfaces.LAI) {
         }
 
         const data = await response.json();
+        console.log('[Auth] login response data:', data);
+        console.log('[Auth] token received:', data.token?.slice(0, 20) + '...');
         const localData: APIResponseUserData = {
             isLoggedIn: true,
             userData: data.userData,
@@ -44,6 +41,9 @@ export async function login(formData: Interfaces.LAI) {
         );
         
         localStorage.setItem("user_data", JSON.stringify(localData))
+        console.log('[Auth] localStorage set, verifying...');
+        const stored = localStorage.getItem('user_data');
+        console.log('[Auth] stored:', stored);
         return data;        
     } catch (error) {
         console.error({message: "An Error Occured", Error: error});
@@ -52,13 +52,7 @@ export async function login(formData: Interfaces.LAI) {
 };
 
 export async function signup(formData: Interfaces.CAI) {
-    console.log(formData) /// -> For debugging
     try {
-        const passwordHash = formData.hashedPassword; 
-        formData.hashedPassword = passwordHash;
-        
-        console.log("This is the form data to signup: ", formData);
-        
         const response = await fetch(SIGNUP_API_ENDPOINT, {
             method: 'POST',
             headers: {
@@ -73,6 +67,8 @@ export async function signup(formData: Interfaces.CAI) {
         }
         
         const data = await response.json();
+        console.log('[Auth] signup response data:', data);
+        console.log('[Auth] token received:', data.token?.slice(0, 20) + '...');
         const localData = {
             isLoggedIn: true,
             userData: data.userData,
@@ -89,6 +85,9 @@ export async function signup(formData: Interfaces.CAI) {
         );
         
         localStorage.setItem("user_data", JSON.stringify(localData))
+        console.log('[Auth] localStorage set, verifying...');
+        const stored = localStorage.getItem('user_data');
+        console.log('[Auth] stored:', stored);
         return data; 
 
     } catch (error) {

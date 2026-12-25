@@ -10,13 +10,6 @@ export interface User {
   email?: string;
 }
 
-export interface Agent {
-  id: string;
-  name: string;
-  username: string;
-  img: string;
-}
-
 export interface Message {
   message: string;
   senderId: string;
@@ -49,7 +42,7 @@ export interface UserData {
   lastLogin: number
   name: string
   passwordHash: string
-  role: string
+  role: "agent" | "customer"
 }
 
 export interface QueueResponse {
@@ -76,7 +69,7 @@ export const defaultAPIResponseUserData: APIResponseUserData = {
     lastLogin: 0,
     name: "",
     passwordHash: "",
-    role: ""
+    role: "customer"
   }
 }
 

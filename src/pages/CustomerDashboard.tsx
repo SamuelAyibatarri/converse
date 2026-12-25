@@ -3,6 +3,7 @@ import { MessageSquare, BadgeQuestionMark, Send } from "lucide-react"
 ///import { Separator } from "@radx-ui/react-separator"
 import ChatComponent from "@/components/chat-component-customer"
 import { Button } from "@/components/ui/button"
+import { ModeToggle } from "@/components/mode-toggle"
 
 export default function CustomerDashboard() {
   const [pageState, setPageState] = useState<"history" | "chat" | "help" | "main">("main");
@@ -72,9 +73,12 @@ export default function CustomerDashboard() {
   }, [pageState])
 
   return (
-    <div className="w-screen h-screen flex justify-center items-center">
+    <div className="w-screen h-screen flex justify-center items-center relative">
       <div className="w-md max-h-[90vh] min-h-[85vh] p-5 flex justify-center items-center border rounded-xl shadown-neutral-400">
         {page}
+      </div>
+      <div className="absolute bottom-4 right-4">
+        <ModeToggle />
       </div>
     </div >
   )
